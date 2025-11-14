@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Calculadora Estadística Avanzada</title>
+
+  <!-- PyScript -->
+  <link rel="stylesheet" href="https://pyscript.net/releases/2024.11.1/core.css">
+  <script type="module" src="https://pyscript.net/releases/2024.11.1/core.js"></script>
+
+  <!-- Cargar scipy -->
+  <py-config>
+    packages = ["scipy"]
+  </py-config>
+
+  <!-- MathJax -->
+  <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+  <script id="MathJax-script" async
+          src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <style>
+    body { font-family: sans-serif; max-width: 800px; margin: 40px auto; }
+    textarea {
+      width: 100%;
+      height: 120px;
+      padding: 10px;
+      margin: 10px 0;
+      font-family: monospace;
+      font-size: 1.1em;
+    }
+    input[type=number] { width: 120px; margin: 5px; font-size: 1em; }
+    button { padding: 10px 15px; margin: 12px 0; font-size: 1em; }
+    #resultado, #tcritica-resultado {
+      background: #f3f3f3;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 1em;
+    }
+    h3 { margin-top: 30px; }
+    .formula-box {
+      margin-top: 30px;
+      background: #fafafa;
+      border: 1px solid #ddd;
+      padding: 15px 20px;
+      border-radius: 8px;
+    }
+    .formula-box p { text-align: center; }
+  </style>
+</head>
+<body>
+  <h2>Calculadora Estadística Avanzada</h2>
+  <p>Ingresá los datos (uno por línea, como en Excel):</p>
+
+  <label><b>Muestra 1 (X o I₁):</b></label>
+  <textarea id="datosX" placeholder="10&#10;15&#10;20&#10;25&#10;30"></textarea>
+
+  <label><b>Muestra 2 (Y o I₂, opcional):</b></label>
+  <textarea id="datosY" placeholder="12&#10;18&#10;21&#10;29&#10;31"></textarea>
+
+  <label><b>μ₀ (media hipotética, para 1 muestra):</b></label>
+  <input id="mu0" type="number" step="0.01" value="0">
+
+  <br><button id="btnCalcular">Calcular</button>
+  <div id="resultado"></div>
+
+  <h3>Prueba de significancia</h3>
+  <div id="tcritica-box">
+    <label>α (nivel de significancia): </label>
+    <input id="alpha" type="number" step="0.001" value="0.05">
+    <label>gl (grados de libertad): </label>
+    <input id="gl" type="number" value="10">
+    <button id="btnTcritica">Calcular t crítica</button>
+    <div id="tcritica-resultado"></div>
+  </div>
+
+  <!-- SECCIÓN DE FÓRMULAS -->
+  <div class="formula-box" id="formulas">
+    <h3>📘 Fórmulas</h3>
+
+    <p><b>Media:</b></p>
+    $$\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$$
+
+    <p><b>Varianza (muestral):</b></p>
+    $$s^2 = \frac{\sum (x_i - \bar{x})^2}{n - 1}$$
+
+    <p><b>Varianza combinada (pooled):</b></p>
+    $$s_p^2 = \frac{(n_1 - 1)s_1^2 + (n_2 - 1)s_2^2}{n_1 + n_2 - 2}$$
+
+    <p><b>Diferencias (muestras dependientes):</b></p>
+    $$d_i = Y_i - X_i$$
+
+    <h4>📊 Pruebas t</h4>
+
+    <p><b>1 muestra:</b></p>
+    $$t = \frac{\bar{X} - \mu_0}{s / \sqrt{n}}$$
+
+    <p><b>2 muestras dependientes:</b></p>
+    $$t = \frac{\bar{d}}{s_d / \sqrt{n}}$$
+
+    <p><b>2 muestras independientes (varianzas iguales):</b></p>
+    $$t = \frac{\bar{Y} - \bar{X}}{s_p \sqrt{\frac{1}{n_X} + \frac{1}{n_Y}}}$$
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      if (window.MathJax) MathJax.typesetPromise();
+    });
+  </script>
+
+  <!-- CÓDIGO PYTHON -->
+  <script type="py">
+from js import document
+from pyodide.ffi import create_proxy
+import statistics as st, math
+from scipy import stats
+
+def limpiar_entrada(texto):
+    return [float(x.strip()) for x in texto.splitlines() if x.strip() != ""]
+
+def resumen_basico(datos):
+    n = len(datos)
+    media = st.mean(datos)
+    mediana = st.median(datos)
+    moda = st.mode(datos)
+    varianza = st.variance(datos)
+    desv_std = st.stdev(datos)
+    minimo = min(datos)
+    maximo = max(datos)
+    gl = n - 1
+    return dict(n=n, gl=gl, media=media, mediana=mediana, moda=moda,
+                varianza=varianza, desv_std=desv_std,
+                minimo=minimo, maximo=maximo)
+
+def html_muestra(nombre, stats, etiqueta=None):
+    extra = f" ({etiqueta})" if etiqueta else ""
+    return f"""
+    <h3>{nombre}{extra}</h3>
+    n = {stats['n']} &nbsp;&nbsp; gl = {stats['gl']}<br>
+    <b>Mínimo:</b> {stats['minimo']:.2f} &nbsp;&nbsp;
+    <b>Máximo:</b> {stats['maximo']:.2f}<br>
+    <b>Media:</b> {stats['media']:.2f}<br>
+    <b>Mediana:</b> {stats['mediana']:.2f}<br>
+    <b>Moda:</b> {stats['moda']:.2f}<br>
+    <b>Varianza s²{etiqueta or ''}:</b> {stats['varianza']:.4f}<br>
+    <b>Desviación estándar:</b> {stats['desv_std']:.4f}<br>
+    """
+
+def calcular(event=None):
+    try:
+        datosX = limpiar_entrada(document.getElementById("datosX").value)
+        datosY_str = document.getElementById("datosY").value.strip()
+        tieneY = bool(datosY_str)
+
+        if not datosX:
+            raise ValueError("Debe ingresar al menos una muestra X")
+
+        resumenX = resumen_basico(datosX)
+        html = html_muestra("Muestra 1", resumenX, "₁")
+
+        # === CASO 1: UNA MUESTRA ===
+        if not tieneY:
+            mu0 = float(document.getElementById("mu0").value)
+            t = (resumenX["media"] - mu0) / (resumenX["desv_std"] / math.sqrt(resumenX["n"]))
+            html += f"""
+            <h3>Prueba t de 1 muestra</h3>
+            <b>Hipótesis:</b> μ₀ = {mu0}<br>
+            <b>t calculado:</b> {t:.4f}<br>
+            gl = {resumenX['gl']}<br>
+            """
+        else:
+            datosY = limpiar_entrada(datosY_str)
+            resumenY = resumen_basico(datosY)
+            html += html_muestra("Muestra 2", resumenY, "₂")
+
+            nX, nY = resumenX["n"], resumenY["n"]
+
+            # === CASO 2: DEPENDIENTES ===
+            if nX == nY:
+                mediaX, mediaY = resumenX["media"], resumenY["media"]
+                desvX, desvY = resumenX["desv_std"], resumenY["desv_std"]
+                cov = sum((x - mediaX)*(y - mediaY) for x, y in zip(datosX, datosY)) / (nX - 1)
+                r = cov / (desvX * desvY)
+
+                diferencias = [y - x for x, y in zip(datosX, datosY)]
+                resumenD = resumen_basico(diferencias)
+                html += html_muestra("Diferencias (d = Y - X)", resumenD)
+                t = resumenD["media"] / (resumenD["desv_std"] / math.sqrt(resumenD["n"]))
+                html += f"""
+                <h3>Prueba t para muestras dependientes</h3>
+                <b>Covarianza:</b> {cov:.4f}<br>
+                <b>Correlación (r):</b> {r:.4f}<br>
+                <b>t calculado:</b> {t:.4f}<br>
+                gl = {resumenD['gl']}<br>
+                <i>Usa la media de las diferencias (\\bar{{d}}) y su desviación.</i>
+                """
+            # === CASO 3: INDEPENDIENTES ===
+            else:
+                s1_sq, s2_sq = resumenX["varianza"], resumenY["varianza"]
+                n1, n2 = resumenX["n"], resumenY["n"]
+                sp2 = ((n1 - 1)*s1_sq + (n2 - 1)*s2_sq) / (n1 + n2 - 2)
+                sp = math.sqrt(sp2)
+                t = (resumenX["media"] - resumenY["media"]) / (sp * math.sqrt(1/n1 + 1/n2))
+                gl = n1 + n2 - 2
+                html += f"""
+                <h3>Prueba t para muestras independientes</h3>
+                <b>Varianza combinada sₚ²:</b> {sp2:.4f}<br>
+                <b>sₚ:</b> {sp:.4f}<br>
+                <b>t calculado:</b> {t:.4f}<br>
+                gl = {gl}<br>
+                <i>Usa varianzas iguales (pooled) y tamaños diferentes.</i>
+                """
+
+        document.getElementById("resultado").innerHTML = html
+
+    except Exception as e:
+        document.getElementById("resultado").innerHTML = f"<b>Error:</b> {str(e)}"
+
+# === CÁLCULO DE T CRÍTICA ===
+def calcular_tcritica(event=None):
+    try:
+        alpha = float(document.getElementById("alpha").value)
+        gl = int(document.getElementById("gl").value)
+        t_crit = stats.t.ppf(1 - alpha/2, gl)
+        html = f"""
+        <b>t crítica (bilateral):</b> ±{t_crit:.4f}<br>
+        <b>t crítica (una cola):</b> {stats.t.ppf(1 - alpha, gl):.4f}
+        """
+        document.getElementById("tcritica-resultado").innerHTML = html
+    except Exception as e:
+        document.getElementById("tcritica-resultado").innerHTML = f"<b>Error:</b> {str(e)}"
+
+proxy_calc = create_proxy(calcular)
+proxy_t = create_proxy(calcular_tcritica)
+document.getElementById("btnCalcular").addEventListener("click", proxy_calc)
+document.getElementById("btnTcritica").addEventListener("click", proxy_t)
+  </script>
+</body>
+</html>
